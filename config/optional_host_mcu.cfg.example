@@ -1,0 +1,21 @@
+# =============================================================================
+# 用「本机 Linux MCU」代替真实主板 —— 这样不会再报 Unable to connect（物理板未插时）
+# 文档: https://www.klipper3d.org/RPi_microcontroller.html
+#
+# 概要步骤:
+#   cd ~/klipper && make menuconfig   # Microcontroller Architecture -> Linux process
+#   make flash   # 按提示安装 klipper_mcu 到 /usr/local/bin/
+#   sudo cp ~/klipper/scripts/klipper-mcu.service /etc/systemd/system/
+#   sudo systemctl enable --now klipper-mcu.service
+#   ls /tmp/klipper_host_mcu   # 应存在该管道
+#
+# 然后在 printer.cfg 里:
+#   1) 注释或删掉 原来的整段 [mcu] ...（指向真实主板的那段）
+#   2) 取消下面两行的注释
+#   3) RESTART
+#
+# 恢复接真实主板时: 改回原来的 [mcu] serial，并注释掉本 include。
+# =============================================================================
+#
+# [mcu]
+# serial: /tmp/klipper_host_mcu

@@ -1,0 +1,8 @@
+GNU GENERAL PUBLIC LICENSE
+Version 3, 29 June 2007
+
+Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
+
+本仓库中的 Klipper 扩展 modbus_rtu_io.py 及配套说明遵循 GPLv3；与 Klipper 官方许可的衔接以 Klipper 项目要求为准。
+
+完整许可证正文见: https://www.gnu.org/licenses/gpl-3.0.html

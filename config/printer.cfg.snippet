@@ -1,0 +1,10 @@
+# --- 将下列片段加入 printer.cfg（顺序很重要）---
+# modbus_rtu_io 须在 mainsail.cfg 与任何 pin: modbus_rtu_io:do* 的段之前被解析
+
+[include modbus_rtu_io.cfg]
+
+# 示例：将某路数字输出映射为 Klipper 引脚（名称可自定）
+# [output_pin 真空阀]
+# pin: modbus_rtu_io:do1
+# value: 0
+# shutdown_value: 0

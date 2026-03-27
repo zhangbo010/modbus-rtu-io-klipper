@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RS485 数字 IO</title>
+  <style>
+    :root {
+      --bg: #121212;
+      --card: #1e1e1e;
+      --text: #e0e0e0;
+      --muted: #9e9e9e;
+      --accent: #d51f26;
+      --on: #4caf50;
+      --off: #424242;
+      --border: #333;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+    }
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 16px;
+    }
+    .warn {
+      background: #3d2a00;
+      border: 1px solid #6d4c00;
+      color: #ffcc80;
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .label {
+      width: 100%;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+      gap: 8px;
+      width: 100%;
+    }
+    .cell {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .cell span {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .led {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      margin: 0 auto;
+      background: var(--off);
+      box-shadow: inset 0 0 8px rgba(0,0,0,.4);
+    }
+    .led.on { background: var(--on); box-shadow: 0 0 10px rgba(76,175,80,.45); }
+    button.do {
+      width: 100%;
+      padding: 10px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #2a2a2a;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    button.do:hover { border-color: #555; }
+    button.do.active {
+      background: rgba(76, 175, 80, 0.25);
+      border-color: var(--on);
+      color: #a5d6a7;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .toolbar button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #2a2a2a;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .toolbar button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 12px;
+      line-height: 1.5;
+    }
+    .err {
+      color: #ef9a9a;
+      font-size: 0.85rem;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>RS485 数字 IO</h1>
+  <p class="sub">通过 Moonraker 查询 <code>modbus_rtu_io</code>，单路写 DO 使用 <code>SET_MODBUS_IO</code></p>
+  <div id="warn" class="warn" style="display:none"></div>
+  <div id="err" class="err"></div>
+
+  <div class="row">
+    <div class="label">数字输入 DI</div>
+    <div class="grid" id="di-grid"></div>
+  </div>
+  <div class="row">
+    <div class="label">数字输出 DO（点击切换）</div>
+    <div class="grid" id="do-grid"></div>
+  </div>
+  <div class="toolbar">
+    <button type="button" class="primary" id="btn-refresh">刷新状态</button>
+    <button type="button" id="btn-all-off">全部 DO 关</button>
+  </div>
+  <div class="meta" id="meta"></div>
+
+  <script>
+(function () {
+  const api = ""; /* 同域，由 nginx 将 /printer/ 转到 Moonraker */
+  let channels = 8;
+  let pollTimer = null;
+
+  function el(id) { return document.getElementById(id); }
+
+  async function moonraker(method, path, body) {
+    const url = api + path;
+    const opts = { method: method, headers: { "Content-Type": "application/json" } };
+    if (body !== undefined) opts.body = JSON.stringify(body);
+    const r = await fetch(url, opts);
+    const text = await r.text();
+    let data;
+    try { data = text ? JSON.parse(text) : {}; } catch (e) { throw new Error(text || r.status); }
+    if (!r.ok) {
+      const msg = (data && (data.error || data.message)) || text || r.status;
+      throw new Error(typeof msg === "object" ? JSON.stringify(msg) : msg);
+    }
+    return data;
+  }
+
+  function unwrapStatus(data) {
+    var root = data;
+    if (data && data.result !== undefined) root = data.result;
+    if (root && root.status) return root.status;
+    return root;
+  }
+
+  async function queryModbus() {
+    const res = await moonraker("POST", "/printer/objects/query", {
+      objects: { modbus_rtu_io: null }
+    });
+    const st = unwrapStatus(res);
+    return st && st.modbus_rtu_io ? st.modbus_rtu_io : null;
+  }
+
+  async function runGcode(script) {
+    await moonraker("POST", "/printer/gcode/script", { script: script });
+  }
+
+  function renderGrids(mb) {
+    el("err").textContent = "";
+    el("warn").style.display = "none";
+    if (!mb) {
+      el("err").textContent = "未获取到 modbus_rtu_io（请确认 Klipper 已就绪且已配置 [modbus_rtu_io]）";
+      el("di-grid").innerHTML = "";
+      el("do-grid").innerHTML = "";
+      el("meta").textContent = "";
+      return;
+    }
+    if (typeof mb.channels === "number" && mb.channels > 0) channels = mb.channels;
+    const di = Array.isArray(mb.di) ? mb.di : [];
+    const ddo = Array.isArray(mb.do) ? mb.do : [];
+
+    if (mb.disabled) {
+      el("warn").style.display = "block";
+      el("warn").textContent = "Modbus 已禁用（例如 optional_serial 或串口失败）。仅显示上次状态或空。";
+    }
+
+    let diHtml = "";
+    for (let i = 0; i < channels; i++) {
+      const on = di[i] === 1;
+      diHtml += '<div class="cell"><span>DI' + (i + 1) + '</span><div class="led' + (on ? " on" : "") + '"></div></div>';
+    }
+    el("di-grid").innerHTML = diHtml;
+
+    let doHtml = "";
+    for (let i = 0; i < channels; i++) {
+      const on = ddo[i] === 1;
+      doHtml += '<div class="cell"><button type="button" class="do' + (on ? " active" : "") + '" data-ch="' + (i + 1) + '">DO' + (i + 1) + '<br/>' + (on ? "ON" : "OFF") + "</button></div>";
+    }
+    el("do-grid").innerHTML = doHtml;
+
+    el("do-grid").querySelectorAll("button.do").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const ch = parseInt(btn.getAttribute("data-ch"), 10);
+        const next = btn.classList.contains("active") ? 0 : 1;
+        el("err").textContent = "";
+        try {
+          await runGcode("SET_MODBUS_IO CHANNEL=" + ch + " VALUE=" + next);
+          await refresh();
+        } catch (e) {
+          el("err").textContent = String(e.message || e);
+        }
+      });
+    });
+
+    el("meta").textContent =
+      "di_mask=0x" + (mb.di_mask | 0).toString(16) +
+      "  do_mask=0x" + (mb.do_mask | 0).toString(16) +
+      "  通道数=" + channels;
+  }
+
+  async function refresh() {
+    try {
+      const mb = await queryModbus();
+      renderGrids(mb);
+    } catch (e) {
+      el("err").textContent = String(e.message || e);
+    }
+  }
+
+  el("btn-refresh").addEventListener("click", refresh);
+  el("btn-all-off").addEventListener("click", async function () {
+    el("err").textContent = "";
+    try {
+      await runGcode("SET_MODBUS_IO_MASK MASK=0");
+      await refresh();
+    } catch (e) {
+      el("err").textContent = String(e.message || e);
+    }
+  });
+
+  function startPoll() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(refresh, 1000);
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = null;
+    } else startPoll();
+  });
+
+  refresh();
+  startPoll();
+})();
+  </script>
+</body>
+</html>
