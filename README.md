@@ -2,8 +2,8 @@
 
 在 **Klipper** 中通过 **USB-RS485** 控制常见 **8 路数字量输入/输出**模块（Modbus RTU），并提供 **Mainsail** 内嵌网页面板（保留侧栏与顶栏）、G 代码命令、`output_pin` 映射及独立串口测试脚本。
 
-**版本**: 1.0.0  
-**维护者**: [@zhangbo010](https://github.com/zhangbo010)（发布前请先在 GitHub 上创建仓库 `modbus-rtu-io-klipper` 再 `git push`）
+**版本**: 1.1.0  
+**维护者**: [@zhangbo010](https://github.com/zhangbo010)
 
 ---
 
@@ -16,7 +16,7 @@
 | G 代码 | `QUERY_MODBUS_IO`、`SET_MODBUS_IO`、`SET_MODBUS_IO_MASK` |
 | 像 MCU 引脚一样用 | `pin: modbus_rtu_io:do1` … `do8`（配合 `[output_pin]` + `SET_PIN`） |
 | 对象状态 | `printer["modbus_rtu_io"]`：`di`/`do` 数组、`di_mask`/`do_mask`、`channels` |
-| Mainsail | 路由 `/rs485-io` + iframe 嵌入控制页，侧边栏 `navi.json` 可配置 |
+| Mainsail | 路由 `/rs485-io` + iframe；`sync_rs485_mainsail_navi.sh` 按是否启用 modbus 生成 `navi.json` |
 | 串口自检 | 不依赖 Klipper 的 `scripts/rs485_io_selftest.sh` |
 
 ---
@@ -42,7 +42,9 @@ modbus-rtu-io-klipper/
 └── scripts/
     ├── rs485_io_test.py    # 独立 Modbus 测试
     ├── rs485_io_test.sh
-    └── rs485_io_selftest.sh
+    ├── rs485_io_selftest.sh
+    ├── sync_rs485_mainsail_navi.sh   # 按 printer.cfg 生成 .theme/navi.json
+    └── install_rs485_mainsail_embed.sh  # Mainsail 更新后重新嵌入 /rs485-io
 ```
 
 ---

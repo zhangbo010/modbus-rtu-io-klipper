@@ -132,6 +132,14 @@ if [[ $SKIP_MAINSAIL -eq 0 ]]; then
       cp -a "$REPO/mainsail/$f" "$HTTP_DIR/$f"
       echo "已安装: $HTTP_DIR/$f"
     done
+    for f in sync_rs485_mainsail_navi.sh install_rs485_mainsail_embed.sh; do
+      if [[ -f "$HTTP_DIR/$f" ]]; then
+        cp -a "$HTTP_DIR/$f" "$HTTP_DIR/$f.bak.$(date +%Y%m%d%H%M%S)"
+      fi
+      cp -a "$REPO/scripts/$f" "$HTTP_DIR/$f"
+      chmod +x "$HTTP_DIR/$f"
+      echo "已安装: $HTTP_DIR/$f"
+    done
   fi
 fi
 
